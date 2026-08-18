@@ -124,11 +124,17 @@ class NpzFile(Mapping):
     format. It assumes that files in the archive have a ``.npy`` extension,
     other files are ignored.
 
-    The arrays and file strings are lazily loaded on either
-    getitem access using ``obj['key']`` or attribute lookup using
-    ``obj.f.key``. A list of all files (without ``.npy`` extensions) can
-    be obtained with ``obj.files`` and the ZipFile object itself using
-    ``obj.zip``.
+    Arrays are not read into memory when the archive is opened. Each
+    array is read from the ZIP archive only when it is accessed, either
+    by getitem (``obj['key']``) or attribute lookup (``obj.f.key``).
+    Access loads that array as a whole; individual rows cannot be
+    read independently. Keep the archive available and do not modify
+    it until the needed arrays have been read or the `NpzFile` is
+    closed. Using `NpzFile` as a context manager closes the archive
+    automatically.
+
+    A list of all files (without ``.npy`` extensions) can be obtained
+    with ``obj.files`` and the ZipFile object itself using ``obj.zip``.
 
     Attributes
     ----------
@@ -361,7 +367,8 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True,
     -------
     result : array, tuple, dict, etc.
         Data stored in the file. For ``.npz`` files, the returned instance
-        of NpzFile class must be closed to avoid leaking file descriptors.
+        of NpzFile class is lazy (arrays are read when accessed) and must
+        be closed to avoid leaking file descriptors.
 
     Raises
     ------
@@ -388,7 +395,11 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True,
     - If the file is a ``.npy`` file, then a single array is returned.
     - If the file is a ``.npz`` file, then a dictionary-like object is
       returned, containing ``{filename: array}`` key-value pairs, one for
-      each file in the archive.
+      each file in the archive. Arrays are not read when `load` returns;
+      each array is read from the archive only when accessed
+      (``data['a']`` or ``data.f.a``). Whole arrays are read at once,
+      not row-by-row. Keep the archive available and do not modify it
+      until the needed arrays have been read or the file is closed.
     - If the file is a ``.npz`` file, the returned value supports the
       context manager protocol in a similar fashion to the open function::
 
@@ -396,7 +407,8 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True,
             a = data['a']
 
       The underlying file descriptor is closed when exiting the 'with'
-      block.
+      block. Prefer this form so the file stays open while arrays are
+      read and is closed afterwards.
 
     Examples
     --------
@@ -630,7 +642,7 @@ def savez(file, *args, allow_pickle=True, **kwds):
     When opening the saved ``.npz`` file with `load` a `~lib.npyio.NpzFile`
     object is returned. This is a dictionary-like object which can be queried
     for its list of arrays (with the ``.files`` attribute), and for the arrays
-    themselves.
+    themselves. Arrays are read from the archive only when accessed.
 
     Keys passed in `kwds` are used as filenames inside the ZIP archive.
     Therefore, keys should be valid filenames; e.g., avoid keys that begin with
@@ -735,7 +747,7 @@ def savez_compressed(file, *args, allow_pickle=True, **kwds):
     When opening the saved ``.npz`` file with `load` a `~lib.npyio.NpzFile`
     object is returned. This is a dictionary-like object which can be queried
     for its list of arrays (with the ``.files`` attribute), and for the arrays
-    themselves.
+    themselves. Arrays are read from the archive only when accessed.
 
     Examples
     --------
